@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>TED 演講播放器</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#111;--panel:#1b1b1b;--line:#2c2c2c;--ink:#f3f3f3;--mute:#a3a3a3;--red:#e62b1e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Inter",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.app{display:grid;grid-template-rows:auto 1fr auto;height:100dvh;max-width:720px;margin:0 auto}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+.video{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden}
+.video iframe,#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+.cover{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 70% 30%,#3a0f0b,#000 70%);z-index:2}
+.cover[hidden]{display:none}
+.cover .big{width:76px;height:76px;border-radius:50%;background:var(--red);display:grid;place-items:center;box-shadow:0 8px 30px #e62b1e66}
+.cover .tag{position:absolute;left:16px;bottom:12px;font:800 13px Inter;color:#fff}
+.cover .tag b{background:var(--red);padding:2px 6px;margin-right:6px}
+
+.mid{position:relative;overflow:hidden}
+.info{height:100%;overflow-y:auto;padding:16px 18px 24px}
+.lang{display:flex;gap:8px;margin-bottom:14px}
+.lang button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--mute);font-weight:500}
+.lang button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.unit{color:var(--red);font:700 14px Inter}
+h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap:balance}
+.spk{color:var(--mute);margin:0 0 12px}
+.sum{background:var(--panel);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.links button{min-height:44px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+
+/* 講稿面板（在原視窗內） */
+.tx{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg)}
+.tx.open{display:flex}
+.txbar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+.txbar .seg{display:flex;flex:1;gap:6px}
+.txbar .seg button{flex:1;min-height:40px;border-radius:8px;border:1px solid var(--line);color:var(--mute);font-size:14px}
+.txbar .seg button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+.txbar a,.txbar .x{min-height:40px;padding:0 10px;display:grid;place-items:center;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px;border:1px solid var(--line)}
+.tx iframe{flex:1;width:100%;border:0;background:#fff}
+
+.bar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+.bar button{flex:1;height:52px;border-radius:14px;display:grid;place-items:center}
+.bar button:active{background:#2a2a2a}
+.bar .main{background:var(--red);flex:1.3}
+.bar .main:active{background:#c22419}
+.bar svg{width:26px;height:26px;fill:currentColor}
+
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+
+.sheet{position:fixed;inset:0;display:none;background:#000a;z-index:5}
+.sheet.open{display:flex;align-items:flex-end;justify-content:center}
+.list{width:100%;max-width:720px;max-height:78dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.list h2{font-size:16px;margin:8px 18px 6px;color:var(--mute);font-weight:500}
+.item{display:grid;grid-template-columns:36px 1fr;gap:10px;width:100%;text-align:left;padding:12px 18px;min-height:56px}
+.item .n{font:800 20px Inter;color:var(--mute)}
+.item .t{font-weight:500;line-height:1.35}
+.item .s{display:block;color:var(--mute);font-size:13px}
+.item[aria-current=true]{background:#2a1513}.item[aria-current=true] .n{color:var(--red)}
+@media(prefers-reduced-motion:no-preference){.list{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.4}}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="video" id="video">
+    <div id="yt"></div>
+    <div class="cover" id="cover">
+      <button class="big" id="coverPlay" aria-label="播放"><svg viewBox="0 0 24 24" width="34" height="34" fill="#fff"><path d="M8 5v14l11-7z"/></svg></button>
+      <div class="tag"><b>TED</b><span id="coverTitle"></span></div>
+    </div>
+  </section>
+
+  <main class="mid">
+    <div class="info">
+      <div class="lang" role="group" aria-label="字幕語言">
+        <button id="lzh" aria-pressed="true">中文字幕</button>
+        <button id="len" aria-pressed="false">English</button>
+      </div>
+      <div class="unit" id="unit"></div>
+      <h1 id="title"></h1>
+      <p class="spk" id="spk"></p>
+      <p class="sum" id="sum"></p>
+      <div class="links">
+        <button id="tzh">中文講稿</button>
+        <button id="ten">English transcript</button>
+      </div>
+      <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿會在這個區塊內打開。</p>
+    </div>
+
+    <div class="tx" id="tx">
+      <div class="txbar">
+        <div class="seg">
+          <button id="txzh" aria-pressed="true">中文</button>
+          <button id="txen" aria-pressed="false">English</button>
+        </div>
+        <a id="txout" target="_blank" rel="noopener" aria-label="另開分頁">↗</a>
+        <button class="x" id="txclose" aria-label="關閉講稿">✕</button>
+      </div>
+      <iframe id="txf" title="講稿"></iframe>
+    </div>
+  </main>
+
+  <nav class="bar">
+    <button id="prev" aria-label="上一部"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+    <button class="main" id="play" aria-label="播放"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+    <button id="stop" aria-label="停止"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+    <button id="next" aria-label="下一部"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
+    <button id="menu" aria-label="播放清單"><svg viewBox="0 0 24 24"><path d="M3 6h14v2H3zm0 5h14v2H3zm0 5h10v2H3zm16-2v-4l4 3z"/></svg></button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="list" role="dialog" aria-label="播放清單">
+    <h2>演講影片清單（10 部）</h2>
+    <div id="items"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+// [TED 網址代稱, YouTube 影片 ID, 題目, 講者, 中文簡介]
+const V=[
+["matthew_o_reilly_am_i_dying_the_honest_answer","IaMnRrrQx48","“Am I Dying?” The Honest Answer","Matthew O'Reilly","急救員分享陪伴臨終病人時選擇說實話的經驗，以及人在最後時刻最常想要的是什麼。"],
+["chris_sheldrick_a_precise_three_word_address_for_every_place_on_earth","a4ZBzM3L6ws","A Precise, Three-Word Address for Every Place on Earth","Chris Sheldrick","把地球切成 3 公尺見方的格子，每格用三個英文字命名，解決「地址不精確」的問題。"],
+["faith_jegede_what_i_ve_learned_from_my_autistic_brothers","LZAi7DlVN2g","What I've Learned from My Autistic Brothers","Faith Jegede Cole","從兩個自閉症弟弟身上，她學到不必追求「正常」，而是活出自己的不凡。"],
+["julian_treasure_the_4_ways_sound_affects_us","rRepnhXq33s","The 4 Ways Sound Affects Us","Julian Treasure","聲音從生理、心理、認知、行為四個層面影響我們，以及如何讓環境的聲音更健康。"],
+["dianna_cohen_tough_truths_about_plastic_pollution","fddYApFEWfY","Tough Truths About Plastic Pollution","Dianna Cohen","光靠回收不夠，一次性塑膠正在污染海洋與人體，應從源頭拒用。"],
+["ludwick_marishane_a_bath_without_water","MpYrJs0rX84","A Bath Without Water","Ludwick Marishane","南非學生為缺水地區發明免用水的洗澡凝膠，並談他如何創業推廣。"],
+["asha_de_vos_why_you_should_care_about_whale_poo","sW9sr2_Z5kk","Why You Should Care About Whale Poo","Asha de Vos","鯨魚的排泄物把養分帶回海面，滋養浮游生物，是海洋生態的重要一環。"],
+["clint_smith_the_danger_of_silence","NiKtZgImdlY","The Danger of Silence","Clint Smith","一位老師談沉默的代價：面對不公義時，勇於發聲比安全地沉默更重要。"],
+["mckenna_pope_want_to_be_an_activist_start_with_your_toys","KN_RifMS-vM","Want to Be an Activist? Start with Your Toys","McKenna Pope","13 歲女孩為弟弟發起請願，讓玩具公司推出不分性別的玩具烤箱。"],
+["lies_damned_lies_and_statistics_about_tedtalks","1Totz8aa2Gg","Lies, Damned Lies and Statistics (About TED Talks)","Sebastian Wernicke","用統計數據半開玩笑地分析 TED 演講，找出「最受歡迎演講」的公式。"]
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let cur=0,lang="zh",txLang="zh",player=null,apiReady=false,pending=false,mode="yt",tedLoaded=false,toastT;
+try{const s=JSON.parse(localStorage.getItem("tedp2")||"{}");if(s.i>=0&&s.i<10)cur=s.i;if(s.l==="en")lang="en"}catch(e){}
+const save=()=>{try{localStorage.setItem("tedp2",JSON.stringify({i:cur,l:lang}))}catch(e){}};
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600)};
+
+/* ---------- YouTube 播放器 ---------- */
+const ytLang=()=>lang==="zh"?"zh-Hant":"en";
+function newPlayer(autoplay){
+  player=new YT.Player("yt",{
+    videoId:V[cur][1],
+    playerVars:{playsinline:1,rel:0,modestbranding:1,cc_load_policy:1,cc_lang_pref:ytLang(),hl:lang==="zh"?"zh-TW":"en",autoplay:autoplay?1:0},
+    events:{
+      onReady:()=>{if(autoplay)player.playVideo()},
+      onStateChange:e=>{if(e.data===YT.PlayerState.PLAYING)applyCaptions()},
+      onApiChange:applyCaptions,
+      onError:e=>fallbackTED(e.data)
+    }
+  });
+}
+window.onYouTubeIframeAPIReady=()=>{apiReady=true;if(pending){pending=false;startYT(true)}};
+function startYT(autoplay){
+  $("cover").hidden=true;
+  if(!apiReady){pending=true;return}
+  if(player&&player.loadVideoById){autoplay?player.loadVideoById(V[cur][1]):player.cueVideoById(V[cur][1])}
+  else newPlayer(autoplay);
+}
+function applyCaptions(){
+  if(!player||!player.getOption)return;
+  try{
+    player.loadModule("captions");
+    const list=player.getOption("captions","tracklist")||[];
+    if(!list.length)return;
+    const want=lang==="zh"
+      ?(list.find(t=>/^zh-(TW|Hant)/i.test(t.languageCode))||list.find(t=>/^zh/i.test(t.languageCode)))
+      :(list.find(t=>/^en/i.test(t.languageCode)&&!t.kind)||list.find(t=>/^en/i.test(t.languageCode)));
+    if(want)player.setOption("captions","track",{languageCode:want.languageCode});
+    else toast(lang==="zh"?"這部影片在 YouTube 上沒有中文字幕":"這部影片在 YouTube 上沒有英文字幕");
+  }catch(e){}
+}
+
+/* ---------- 備用：TED 官方播放器 ---------- */
+function fallbackTED(code){
+  mode="ted";
+  try{player&&player.destroy()}catch(e){}
+  player=null;
+  $("video").querySelector("#yt")?.remove();
+  const d=document.createElement("div");d.id="yt";$("video").prepend(d);
+  toast("YouTube 無法播放（代碼 "+code+"），已改用 TED 播放器");
+  $("note").textContent="目前使用 TED 播放器：暫停請點影片上的按鈕；字幕語言可用影片右下角的字幕圖示切換。";
+  loadTED();
+}
+function loadTED(){
+  const box=$("yt");box.innerHTML="";
+  const f=document.createElement("iframe");
+  f.src="https://embed.ted.com/talks/"+V[cur][0]+"?subtitle="+(lang==="zh"?"zh-tw":"en")+"&language="+(lang==="zh"?"zh-tw":"en");
+  f.allow="autoplay; fullscreen; encrypted-media";f.allowFullscreen=true;f.title=V[cur][2];
+  box.appendChild(f);$("cover").hidden=true;tedLoaded=true;
+}
+
+/* ---------- 畫面 ---------- */
+function render(){
+  const v=V[cur];
+  $("unit").textContent="Unit "+(cur+1);
+  $("title").textContent=v[2];
+  $("spk").textContent=v[3];
+  $("sum").textContent=v[4];
+  $("coverTitle").textContent="Unit "+(cur+1)+" · "+v[3];
+  $("lzh").setAttribute("aria-pressed",lang==="zh");
+  $("len").setAttribute("aria-pressed",lang==="en");
+  $("items").innerHTML=V.map((x,i)=>'<button class="item" data-i="'+i+'" aria-current="'+(i===cur)+'"><span class="n">'+(i+1)+'</span><span class="t">'+esc(x[2])+'<span class="s">'+esc(x[3])+'</span></span></button>').join("");
+  if($("tx").classList.contains("open"))loadTx();
+  save();
+}
+function started(){return mode==="yt"?!!player:tedLoaded}
+function go(i){
+  const wasOn=started();cur=(i+10)%10;render();
+  if(!wasOn){$("cover").hidden=false;return}
+  if(mode==="yt")startYT(true);else loadTED();
+}
+function setLang(l){
+  lang=l;render();
+  if(mode==="yt")applyCaptions();else if(tedLoaded)loadTED();
+}
+
+/* ---------- 講稿面板 ---------- */
+function txUrl(){return "https://www.ted.com/talks/"+V[cur][0]+"/transcript?language="+(txLang==="zh"?"zh-tw":"en")}
+function loadTx(){
+  $("txf").src=txUrl();$("txout").href=txUrl();
+  $("txzh").setAttribute("aria-pressed",txLang==="zh");
+  $("txen").setAttribute("aria-pressed",txLang==="en");
+}
+function openTx(l){txLang=l;loadTx();$("tx").classList.add("open")}
+
+/* ---------- 控制鍵 ---------- */
+function play(){
+  if(mode==="ted"){if(!tedLoaded)loadTED();else toast("請點影片上的播放鍵");return}
+  if(player&&player.playVideo){player.playVideo();$("cover").hidden=true}else startYT(true);
+}
+function pause(){
+  if(mode==="ted"){toast("TED 播放器請點影片上的暫停鍵");return}
+  if(player&&player.pauseVideo)player.pauseVideo();
+}
+function stop(){
+  if(mode==="ted"){$("yt").innerHTML="";tedLoaded=false;$("cover").hidden=false;return}
+  if(player&&player.stopVideo){player.pauseVideo();player.seekTo(0,true);player.stopVideo()}
+  $("cover").hidden=false;
+}
+
+$("coverPlay").onclick=play;
+$("play").onclick=play;
+$("pause").onclick=pause;
+$("stop").onclick=stop;
+$("prev").onclick=()=>go(cur-1);
+$("next").onclick=()=>go(cur+1);
+$("lzh").onclick=()=>setLang("zh");
+$("len").onclick=()=>setLang("en");
+$("tzh").onclick=()=>openTx("zh");
+$("ten").onclick=()=>openTx("en");
+$("txzh").onclick=()=>{txLang="zh";loadTx()};
+$("txen").onclick=()=>{txLang="en";loadTx()};
+$("txclose").onclick=()=>{$("tx").classList.remove("open");$("txf").src="about:blank"};
+$("menu").onclick=()=>$("sheet").classList.add("open");
+$("sheet").onclick=e=>{const b=e.target.closest(".item");if(b){$("sheet").classList.remove("open");const was=started();cur=+b.dataset.i;render();if(mode==="yt")startYT(true);else loadTED();void was}else if(e.target.id==="sheet")$("sheet").classList.remove("open")};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("sheet").classList.remove("open")});
+render();
+
+if(!/^https?:$/.test(location.protocol)){
+  // 從手機本機檔案開啟時 YouTube 會擋（錯誤 153），直接改用 TED 播放器
+  mode="ted";$("note").textContent="目前從本機檔案開啟，使用 TED 播放器：暫停請點影片上的按鈕；字幕語言可用影片右下角的字幕圖示切換。";
+}else{
+  const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";
+  s.onerror=()=>{mode="ted";$("note").textContent="無法連線 YouTube，已改用 TED 播放器。"};
+  document.head.appendChild(s);
+}
+}
+</script>
+</body>
+</html>
