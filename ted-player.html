@@ -47,15 +47,20 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 .links.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sync{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-16px -18px 12px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
 .sync span{flex:1 1 auto}
-.sync button{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--ink)}
+.sync button{min-height:36px;padding:0 9px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--ink)}
 .sync b{min-width:56px;text-align:center;color:var(--ink);font-weight:500;white-space:nowrap}
 .sync .warn{color:#f0b24a}
 .para{padding:10px 12px;margin:0 -12px 4px;border-radius:10px;cursor:pointer;transition:background .2s}
 .para .ts{display:block;font:500 12px Inter;color:var(--mute);margin-bottom:2px}
 .para p{margin:0;font-size:16px;line-height:1.65;color:#bdbdbd}
 .para .zh{margin-top:4px}
-.para.on{background:#2a1513}
-.para.on p{color:#fff}.para.on .ts{color:var(--red)}
+.para.on{background:#1f1312}
+.para.on p{color:#d6d6d6}.para.on .ts{color:var(--red)}
+.s{border-radius:4px;transition:background .15s,color .15s}
+.para.on .s.on{color:#fff;background:#e62b1e55;box-shadow:0 0 0 2px #e62b1e55}
+.sync button.act{background:var(--red);border-color:var(--red);color:#fff}
+.calhint{flex-basis:100%;color:#f0b24a}
+.calhint[hidden]{display:none}
 .hint{color:var(--mute);font-size:14px;margin:0 0 8px}
 
 .txempty{display:grid;gap:12px;text-align:center;padding-top:8px}
@@ -282,6 +287,7 @@ const fmt=t=>{t=Math.max(0,Math.round(t));const m=Math.floor(t/60),s=t%60;return
 
 let rows=[],timedMode=false,lastIdx=-1,userScrollAt=0,delArm=false;
 
+
 function loadTx(){
   ["zh","en","bi"].forEach(k=>$("tx"+k).setAttribute("aria-pressed",txLang===k));
   $("txout").href=txUrlL(txLang==="en"?"en":"zh");
@@ -332,17 +338,19 @@ function loadTx(){
   const off=getOff();
   b.innerHTML=
     '<div class="sync">'+(timedMode
-      ?'<span>字幕時間</span><button id="offm">提早 1 秒</button><b id="offv">'+(off>0?"+":"")+off+' 秒</b><button id="offp">延後 1 秒</button>'
+      ?'<span>字幕時間</span><button id="cal">校準</button><button data-o="-5">−5</button><button data-o="-1">−1</button><b id="offv">'+offTxt(off)+'</b><button data-o="1">+1</button><button data-o="5">+5</button>'
+       +'<span class="calhint" id="calhint" hidden>聽到某段開頭時，點那一段完成校準</span>'
       :'<span class="warn">講稿沒有時間標記，依比例大致捲動</span>')+'</div>'
     +rows.map((r,i)=>'<div class="para" data-i="'+i+'">'
       +(r.t!=null?'<span class="ts">'+fmt(r.t)+'</span>':'')
-      +(r.en?'<p class="en">'+esc(r.en)+'</p>':'')
-      +(r.zh?'<p class="zh">'+esc(r.zh)+'</p>':'')+'</div>').join("")
+      +(r.en?'<p class="en">'+sentHTML(r.en,"en")+'</p>':'')
+      +(r.zh?'<p class="zh">'+sentHTML(r.zh,"zh")+'</p>':'')+'</div>').join("")
     +(txLang!=="bi"?'<div class="txtools"><button id="txre">重新貼上</button><button id="txdel">刪除這份講稿</button></div>':'');
+  calMode=false;
   if(timedMode){
-    const show=v=>{$("offv").textContent=(v>0?"+":"")+v+" 秒"};
-    $("offm").onclick=()=>{const v=getOff()-1;setOff(v);show(v);lastIdx=-1};
-    $("offp").onclick=()=>{const v=getOff()+1;setOff(v);show(v);lastIdx=-1};
+    b.querySelectorAll("[data-o]").forEach(x=>x.onclick=()=>{const v=Math.round((getOff()+ +x.dataset.o)*10)/10;setOff(v);$("offv").textContent=offTxt(v);lastIdx=-1;lastSent=""});
+    $("cal").onclick=()=>{calMode=!calMode;$("cal").classList.toggle("act",calMode);$("calhint").hidden=!calMode;
+      if(calMode&&(!player||!player.getCurrentTime||player.getPlayerState()!==1))toast("先按播放，聽到某段開頭時再點那一段")};
   }
   if(txLang!=="bi"){
     $("txre").onclick=()=>editTx(txLang);
@@ -351,29 +359,67 @@ function loadTx(){
       setTxL(txLang,"");loadTx();toast("已刪除");
     };
   }
-  b.querySelectorAll(".para").forEach(el=>el.onclick=()=>seekRow(+el.dataset.i));
+  b.querySelectorAll(".para").forEach(el=>el.onclick=()=>calMode?calibrate(+el.dataset.i):seekRow(+el.dataset.i));
   syncNow();
+}
+const offTxt=v=>(v>0?"+":"")+(Number.isInteger(v)?v:v.toFixed(1))+" 秒";
+let calMode=false,lastSent="";
+// 把一段切成句子，每句記下它在段落中的起點比例（依字數）
+function sentHTML(text,l){
+  const parts=(l==="zh"?text.match(/[^。！？；]+[。！？；」』”）)]*\s*/g):text.match(/[^.!?]+[.!?]+["”’)\]]*\s*|[^.!?]+$/g))||[text];
+  const tot=parts.reduce((a,c)=>a+c.length,0)||1;let acc=0;
+  return parts.map(x=>{const f=acc/tot;acc+=x.length;return '<span class="s" data-f="'+f.toFixed(4)+'">'+esc(x)+'</span>'}).join("");
+}
+function calibrate(i){
+  if(mode!=="yt"||!player||!player.getCurrentTime){toast("要用 YouTube 播放器才能校準");return}
+  const v=Math.round((rows[i].t-player.getCurrentTime())*10)/10;
+  setOff(v);$("offv").textContent=offTxt(v);
+  calMode=false;$("cal").classList.remove("act");$("calhint").hidden=true;
+  lastIdx=-1;lastSent="";toast("已校準：字幕時間 "+offTxt(v));
 }
 function seekRow(i){
   if(mode!=="yt"||!player||!player.seekTo){toast("TED 播放器無法從講稿跳轉");return}
   const r=rows[i];let t;
   if(timedMode)t=r.t-getOff();
   else{const d=player.getDuration&&player.getDuration();if(!d){toast("影片開始播放後才能跳轉");return}t=r.f*d}
-  player.seekTo(Math.max(0,t),true);player.playVideo();userScrollAt=0;lastIdx=-1;
+  player.seekTo(Math.max(0,t),true);player.playVideo();userScrollAt=0;lastIdx=-1;lastSent="";
 }
 function syncNow(){
   if(!rows.length||!$("tx").classList.contains("open")||mode!=="yt"||!player||!player.getCurrentTime)return;
-  let now=player.getCurrentTime(),i=-1;
-  if(timedMode){now+=getOff();for(let k=0;k<rows.length;k++){if(rows[k].t<=now)i=k;else break}}
-  else{const d=player.getDuration();if(!d)return;const f=now/d;for(let k=0;k<rows.length;k++){if(rows[k].f<=f)i=k;else break}}
-  if(i===lastIdx)return;
+  const d=player.getDuration?player.getDuration():0;
+  let now=player.getCurrentTime(),i=-1,pos,start,end;
+  if(timedMode){
+    now+=getOff();pos=now;
+    for(let k=0;k<rows.length;k++){if(rows[k].t<=now)i=k;else break}
+    if(i>=0){start=rows[i].t;end=i+1<rows.length?rows[i+1].t:Math.max(start+15,d+getOff())}
+  }else{
+    if(!d)return;pos=now/d;
+    for(let k=0;k<rows.length;k++){if(rows[k].f<=pos)i=k;else break}
+    if(i>=0){start=rows[i].f;end=i+1<rows.length?rows[i+1].f:1}
+  }
   const b=$("txbody");
-  b.querySelector(".para.on")?.classList.remove("on");
-  lastIdx=i;if(i<0)return;
+  if(i!==lastIdx){
+    b.querySelector(".para.on")?.classList.remove("on");
+    b.querySelectorAll(".s.on").forEach(x=>x.classList.remove("on"));
+    lastIdx=i;
+    if(i>=0)b.querySelector('.para[data-i="'+i+'"]')?.classList.add("on");
+  }
+  if(i<0){b.querySelectorAll(".s.on").forEach(x=>x.classList.remove("on"));lastSent="";return}
+  const frac=Math.min(1,Math.max(0,(pos-start)/((end-start)||1)));
   const el=b.querySelector('.para[data-i="'+i+'"]');if(!el)return;
-  el.classList.add("on");
+  // 每種語言各自找出目前這一句
+  let key=i+":",target=null;
+  el.querySelectorAll("p").forEach(p=>{
+    let cur=null;p.querySelectorAll(".s").forEach(sp=>{if(+sp.dataset.f<=frac)cur=sp});
+    key+=[...p.children].indexOf(cur)+",";if(!target)target=cur;
+    p.querySelectorAll(".s.on").forEach(x=>{if(x!==cur)x.classList.remove("on")});
+    cur&&cur.classList.add("on");
+  });
+  if(key===lastSent)return;
+  lastSent=key;
+  const t=target||el;
   if(Date.now()-userScrollAt>4000){
-    const top=b.scrollTop+(el.getBoundingClientRect().top-b.getBoundingClientRect().top)-b.clientHeight/2+el.offsetHeight/2;
+    const top=b.scrollTop+(t.getBoundingClientRect().top-b.getBoundingClientRect().top)-b.clientHeight*0.4;
     b.scrollTo({top:Math.max(0,top),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
   }
 }
