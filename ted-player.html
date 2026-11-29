@@ -43,7 +43,16 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 .txbar .seg button{flex:1;min-height:40px;border-radius:8px;border:1px solid var(--line);color:var(--mute);font-size:14px}
 .txbar .seg button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
 .txbar a,.txbar .x{min-height:40px;padding:0 10px;display:grid;place-items:center;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px;border:1px solid var(--line)}
-.tx iframe{flex:1;width:100%;border:0;background:#fff}
+.txbody{flex:1;overflow-y:auto;padding:16px 18px 24px}
+.txtext{white-space:pre-wrap;font-size:17px;line-height:1.75;margin:0}
+.txempty{display:grid;gap:12px;text-align:center;padding-top:8px}
+.txempty p{color:var(--mute);margin:0 0 4px;font-size:15px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:16px;font-weight:500}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.txedit textarea{width:100%;min-height:42dvh;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;line-height:1.6;font-family:inherit;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:10px}
+.txtools{display:flex;gap:8px;margin-top:20px}
+.txtools button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--mute);font-size:14px}
 
 .bar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
 .bar button{flex:1;height:52px;border-radius:14px;display:grid;place-items:center}
@@ -91,7 +100,7 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
         <button id="tzh">中文講稿</button>
         <button id="ten">English transcript</button>
       </div>
-      <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿會在這個區塊內打開。</p>
+      <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿第一次要從 TED 複製貼上，存好後就會直接顯示在這個區塊。</p>
     </div>
 
     <div class="tx" id="tx">
@@ -103,7 +112,7 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
         <a id="txout" target="_blank" rel="noopener" aria-label="另開分頁">↗</a>
         <button class="x" id="txclose" aria-label="關閉講稿">✕</button>
       </div>
-      <iframe id="txf" title="講稿"></iframe>
+      <div class="txbody" id="txbody"></div>
     </div>
   </main>
 
@@ -228,10 +237,50 @@ function setLang(l){
 
 /* ---------- 講稿面板 ---------- */
 function txUrl(){return "https://www.ted.com/talks/"+V[cur][0]+"/transcript?language="+(txLang==="zh"?"zh-tw":"en")}
+const txKey=()=>"tedtx:"+cur+":"+txLang;
+const getTx=()=>{try{return localStorage.getItem(txKey())||""}catch(e){return ""}};
+const setTx=v=>{try{v?localStorage.setItem(txKey(),v):localStorage.removeItem(txKey());return true}catch(e){toast("無法儲存（瀏覽器空間不足或被停用）");return false}};
+const langName=()=>txLang==="zh"?"中文":"英文";
+let delArm=false;
 function loadTx(){
-  $("txf").src=txUrl();$("txout").href=txUrl();
+  $("txout").href=txUrl();
   $("txzh").setAttribute("aria-pressed",txLang==="zh");
   $("txen").setAttribute("aria-pressed",txLang==="en");
+  delArm=false;
+  const b=$("txbody"),t=getTx();b.innerHTML="";b.scrollTop=0;
+  if(t){
+    const p=document.createElement("p");p.className="txtext";p.textContent=t;b.appendChild(p);
+    const tools=document.createElement("div");tools.className="txtools";
+    tools.innerHTML='<button id="txre">重新貼上</button><button id="txdel">刪除這份講稿</button>';
+    b.appendChild(tools);
+    $("txre").onclick=editTx;
+    $("txdel").onclick=e=>{
+      if(!delArm){delArm=true;e.target.textContent="再按一次確認刪除";e.target.style.color="#ff6b5f";return}
+      setTx("");loadTx();toast("已刪除");
+    };
+  }else{
+    b.innerHTML='<div class="txempty"><p>這部影片還沒有存'+langName()+'講稿。<br>先到 TED 把講稿全文複製下來，再回來按「貼上講稿」。</p>'
+      +'<a class="btn" id="txgo" target="_blank" rel="noopener">① 到 TED 看'+langName()+'講稿 ↗</a>'
+      +'<button class="btn pri" id="txpaste">② 貼上講稿</button></div>';
+    $("txgo").href=txUrl();
+    $("txpaste").onclick=editTx;
+  }
+}
+function editTx(){
+  const b=$("txbody");
+  b.innerHTML='<div class="txedit"><textarea id="txta" placeholder="長按這裡，選「貼上」"></textarea>'
+    +'<div class="row"><button class="btn" id="txclip">從剪貼簿貼上</button><button class="btn" id="txcancel">取消</button><button class="btn pri" id="txsave">儲存</button></div></div>';
+  $("txta").value=getTx();
+  $("txclip").onclick=async()=>{
+    try{const s=await navigator.clipboard.readText();if(s){$("txta").value=s;toast("已貼上，確認後按儲存")}else toast("剪貼簿是空的")}
+    catch(e){toast("請長按文字框，選「貼上」");$("txta").focus()}
+  };
+  $("txcancel").onclick=loadTx;
+  $("txsave").onclick=()=>{
+    const v=$("txta").value.replace(/\r\n/g,"\n").trim();
+    if(!v){toast("還沒有貼上內容");return}
+    if(setTx(v)){toast("已儲存 Unit "+(cur+1)+" "+langName()+"講稿");loadTx()}
+  };
 }
 function openTx(l){txLang=l;loadTx();$("tx").classList.add("open")}
 
@@ -262,7 +311,7 @@ $("tzh").onclick=()=>openTx("zh");
 $("ten").onclick=()=>openTx("en");
 $("txzh").onclick=()=>{txLang="zh";loadTx()};
 $("txen").onclick=()=>{txLang="en";loadTx()};
-$("txclose").onclick=()=>{$("tx").classList.remove("open");$("txf").src="about:blank"};
+$("txclose").onclick=()=>$("tx").classList.remove("open");
 $("menu").onclick=()=>$("sheet").classList.add("open");
 $("sheet").onclick=e=>{const b=e.target.closest(".item");if(b){$("sheet").classList.remove("open");const was=started();cur=+b.dataset.i;render();if(mode==="yt")startYT(true);else loadTED();void was}else if(e.target.id==="sheet")$("sheet").classList.remove("open")};
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("sheet").classList.remove("open")});
