@@ -44,7 +44,20 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 .txbar .seg button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
 .txbar a,.txbar .x{min-height:40px;padding:0 10px;display:grid;place-items:center;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px;border:1px solid var(--line)}
 .txbody{flex:1;overflow-y:auto;padding:16px 18px 24px}
-.txtext{white-space:pre-wrap;font-size:17px;line-height:1.75;margin:0}
+.links.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sync{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-16px -18px 12px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
+.sync span{flex:1 1 auto}
+.sync button{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--ink)}
+.sync b{min-width:56px;text-align:center;color:var(--ink);font-weight:500;white-space:nowrap}
+.sync .warn{color:#f0b24a}
+.para{padding:10px 12px;margin:0 -12px 4px;border-radius:10px;cursor:pointer;transition:background .2s}
+.para .ts{display:block;font:500 12px Inter;color:var(--mute);margin-bottom:2px}
+.para p{margin:0;font-size:16px;line-height:1.65;color:#bdbdbd}
+.para .zh{margin-top:4px}
+.para.on{background:#2a1513}
+.para.on p{color:#fff}.para.on .ts{color:var(--red)}
+.hint{color:var(--mute);font-size:14px;margin:0 0 8px}
+
 .txempty{display:grid;gap:12px;text-align:center;padding-top:8px}
 .txempty p{color:var(--mute);margin:0 0 4px;font-size:15px}
 .btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:16px;font-weight:500}
@@ -96,9 +109,10 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
       <h1 id="title"></h1>
       <p class="spk" id="spk"></p>
       <p class="sum" id="sum"></p>
-      <div class="links">
+      <div class="links three">
         <button id="tzh">中文講稿</button>
-        <button id="ten">English transcript</button>
+        <button id="ten">English</button>
+        <button id="tbi">中英對照</button>
       </div>
       <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿第一次要從 TED 複製貼上，存好後就會直接顯示在這個區塊。</p>
     </div>
@@ -108,6 +122,7 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
         <div class="seg">
           <button id="txzh" aria-pressed="true">中文</button>
           <button id="txen" aria-pressed="false">English</button>
+          <button id="txbi" aria-pressed="false">中英</button>
         </div>
         <a id="txout" target="_blank" rel="noopener" aria-label="另開分頁">↗</a>
         <button class="x" id="txclose" aria-label="關閉講稿">✕</button>
@@ -236,41 +251,141 @@ function setLang(l){
 }
 
 /* ---------- 講稿面板 ---------- */
-function txUrl(){return "https://www.ted.com/talks/"+V[cur][0]+"/transcript?language="+(txLang==="zh"?"zh-tw":"en")}
-const txKey=()=>"tedtx:"+cur+":"+txLang;
-const getTx=()=>{try{return localStorage.getItem(txKey())||""}catch(e){return ""}};
-const setTx=v=>{try{v?localStorage.setItem(txKey(),v):localStorage.removeItem(txKey());return true}catch(e){toast("無法儲存（瀏覽器空間不足或被停用）");return false}};
-const langName=()=>txLang==="zh"?"中文":"英文";
-let delArm=false;
+const LN={zh:"中文",en:"英文"};
+const txUrlL=l=>"https://www.ted.com/talks/"+V[cur][0]+"/transcript?language="+(l==="zh"?"zh-tw":"en");
+const txKeyL=l=>"tedtx:"+cur+":"+l;
+const getTxL=l=>{try{return localStorage.getItem(txKeyL(l))||""}catch(e){return ""}};
+const setTxL=(l,v)=>{try{v?localStorage.setItem(txKeyL(l),v):localStorage.removeItem(txKeyL(l));return true}catch(e){toast("無法儲存（瀏覽器空間不足或被停用）");return false}};
+const offKey=()=>"tedoff:"+cur;
+const getOff=()=>{try{return +localStorage.getItem(offKey())||0}catch(e){return 0}};
+const setOff=v=>{try{localStorage.setItem(offKey(),String(v))}catch(e){}};
+
+// 把講稿切成段落：每段開頭一行是時間（例如 00:13 或 1:02:03）
+const TS=/^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$/;
+function parseTx(t){
+  const paras=[];let curP=null,timed=false;
+  for(const line of t.split("\n")){
+    const m=line.match(TS);
+    if(m){timed=true;curP={t:(+(m[1]||0))*3600+(+m[2])*60+(+m[3]),text:""};paras.push(curP);continue}
+    const s=line.trim();if(!s)continue;
+    if(!curP){curP={t:null,text:""};paras.push(curP)}
+    curP.text+=(curP.text?" ":"")+s;
+  }
+  const out=paras.filter(p=>p.text);
+  if(!timed){ // 沒有時間：每個非空行當一段，稍後按字數比例估時間
+    return {timed:false,paras:t.split(/\n\s*\n|\n/).map(x=>x.trim()).filter(Boolean).map(x=>({t:null,text:x}))};
+  }
+  if(out.length&&out[0].t===null)out[0].t=0;
+  return {timed:true,paras:out};
+}
+const fmt=t=>{t=Math.max(0,Math.round(t));const m=Math.floor(t/60),s=t%60;return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")};
+
+let rows=[],timedMode=false,lastIdx=-1,userScrollAt=0,delArm=false;
+
 function loadTx(){
-  $("txout").href=txUrl();
-  $("txzh").setAttribute("aria-pressed",txLang==="zh");
-  $("txen").setAttribute("aria-pressed",txLang==="en");
-  delArm=false;
-  const b=$("txbody"),t=getTx();b.innerHTML="";b.scrollTop=0;
-  if(t){
-    const p=document.createElement("p");p.className="txtext";p.textContent=t;b.appendChild(p);
-    const tools=document.createElement("div");tools.className="txtools";
-    tools.innerHTML='<button id="txre">重新貼上</button><button id="txdel">刪除這份講稿</button>';
-    b.appendChild(tools);
-    $("txre").onclick=editTx;
+  ["zh","en","bi"].forEach(k=>$("tx"+k).setAttribute("aria-pressed",txLang===k));
+  $("txout").href=txUrlL(txLang==="en"?"en":"zh");
+  delArm=false;rows=[];lastIdx=-1;
+  const b=$("txbody");b.innerHTML="";b.scrollTop=0;
+  if(txLang==="bi"){
+    const zh=getTxL("zh"),en=getTxL("en");
+    if(!zh||!en){
+      const miss=[!en&&"en",!zh&&"zh"].filter(Boolean);
+      b.innerHTML='<div class="txempty"><p>中英對照需要中文和英文兩份講稿，還缺：'+miss.map(l=>LN[l]).join("、")+'。</p>'
+        +miss.map(l=>'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(l))+'">到 TED 看'+LN[l]+'講稿 ↗</a><button class="btn pri" data-paste="'+l+'">貼上'+LN[l]+'講稿</button>').join("")+'</div>';
+      b.querySelectorAll("[data-paste]").forEach(x=>x.onclick=()=>editTx(x.dataset.paste));
+      return;
+    }
+    const A=parseTx(en),B=parseTx(zh);
+    if(A.timed&&B.timed){
+      // 依時間把中英段落配對；時間相差 3 秒內視為同一段
+      const used=new Set();
+      rows=A.paras.map(p=>{
+        let best=-1,d=1e9;
+        B.paras.forEach((q,i)=>{const dd=Math.abs(q.t-p.t);if(!used.has(i)&&dd<d){d=dd;best=i}});
+        let zhText="";if(best>=0&&d<=3){used.add(best);zhText=B.paras[best].text}
+        return {t:p.t,en:p.text,zh:zhText};
+      });
+      B.paras.forEach((q,i)=>{if(!used.has(i))rows.push({t:q.t,en:"",zh:q.text})});
+      rows.sort((a,b)=>a.t-b.t);timedMode=true;
+    }else{
+      const n=Math.max(A.paras.length,B.paras.length);
+      rows=Array.from({length:n},(_,i)=>({t:null,en:(A.paras[i]||{}).text||"",zh:(B.paras[i]||{}).text||""}));timedMode=false;
+    }
+  }else{
+    const t=getTxL(txLang);
+    if(!t){
+      b.innerHTML='<div class="txempty"><p>這部影片還沒有存'+LN[txLang]+'講稿。<br>先到 TED 把講稿全文複製下來，再回來按「貼上講稿」。</p>'
+        +'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(txLang))+'">① 到 TED 看'+LN[txLang]+'講稿 ↗</a>'
+        +'<button class="btn pri" id="txpaste">② 貼上講稿</button></div>';
+      $("txpaste").onclick=()=>editTx(txLang);
+      return;
+    }
+    const P=parseTx(t);timedMode=P.timed;
+    rows=P.paras.map(p=>({t:p.t,[txLang]:p.text}));
+  }
+  // 沒有時間標記時，依字數比例估算每段開始的位置（0~1）
+  if(!timedMode){
+    const len=rows.map(r=>((r.en||"").length+(r.zh||"").length*2)||1),tot=len.reduce((a,c)=>a+c,0);
+    let acc=0;rows.forEach((r,i)=>{r.f=acc/tot;acc+=len[i]});
+  }
+  const off=getOff();
+  b.innerHTML=
+    '<div class="sync">'+(timedMode
+      ?'<span>字幕時間</span><button id="offm">提早 1 秒</button><b id="offv">'+(off>0?"+":"")+off+' 秒</b><button id="offp">延後 1 秒</button>'
+      :'<span class="warn">講稿沒有時間標記，依比例大致捲動</span>')+'</div>'
+    +rows.map((r,i)=>'<div class="para" data-i="'+i+'">'
+      +(r.t!=null?'<span class="ts">'+fmt(r.t)+'</span>':'')
+      +(r.en?'<p class="en">'+esc(r.en)+'</p>':'')
+      +(r.zh?'<p class="zh">'+esc(r.zh)+'</p>':'')+'</div>').join("")
+    +(txLang!=="bi"?'<div class="txtools"><button id="txre">重新貼上</button><button id="txdel">刪除這份講稿</button></div>':'');
+  if(timedMode){
+    const show=v=>{$("offv").textContent=(v>0?"+":"")+v+" 秒"};
+    $("offm").onclick=()=>{const v=getOff()-1;setOff(v);show(v);lastIdx=-1};
+    $("offp").onclick=()=>{const v=getOff()+1;setOff(v);show(v);lastIdx=-1};
+  }
+  if(txLang!=="bi"){
+    $("txre").onclick=()=>editTx(txLang);
     $("txdel").onclick=e=>{
       if(!delArm){delArm=true;e.target.textContent="再按一次確認刪除";e.target.style.color="#ff6b5f";return}
-      setTx("");loadTx();toast("已刪除");
+      setTxL(txLang,"");loadTx();toast("已刪除");
     };
-  }else{
-    b.innerHTML='<div class="txempty"><p>這部影片還沒有存'+langName()+'講稿。<br>先到 TED 把講稿全文複製下來，再回來按「貼上講稿」。</p>'
-      +'<a class="btn" id="txgo" target="_blank" rel="noopener">① 到 TED 看'+langName()+'講稿 ↗</a>'
-      +'<button class="btn pri" id="txpaste">② 貼上講稿</button></div>';
-    $("txgo").href=txUrl();
-    $("txpaste").onclick=editTx;
+  }
+  b.querySelectorAll(".para").forEach(el=>el.onclick=()=>seekRow(+el.dataset.i));
+  syncNow();
+}
+function seekRow(i){
+  if(mode!=="yt"||!player||!player.seekTo){toast("TED 播放器無法從講稿跳轉");return}
+  const r=rows[i];let t;
+  if(timedMode)t=r.t-getOff();
+  else{const d=player.getDuration&&player.getDuration();if(!d){toast("影片開始播放後才能跳轉");return}t=r.f*d}
+  player.seekTo(Math.max(0,t),true);player.playVideo();userScrollAt=0;lastIdx=-1;
+}
+function syncNow(){
+  if(!rows.length||!$("tx").classList.contains("open")||mode!=="yt"||!player||!player.getCurrentTime)return;
+  let now=player.getCurrentTime(),i=-1;
+  if(timedMode){now+=getOff();for(let k=0;k<rows.length;k++){if(rows[k].t<=now)i=k;else break}}
+  else{const d=player.getDuration();if(!d)return;const f=now/d;for(let k=0;k<rows.length;k++){if(rows[k].f<=f)i=k;else break}}
+  if(i===lastIdx)return;
+  const b=$("txbody");
+  b.querySelector(".para.on")?.classList.remove("on");
+  lastIdx=i;if(i<0)return;
+  const el=b.querySelector('.para[data-i="'+i+'"]');if(!el)return;
+  el.classList.add("on");
+  if(Date.now()-userScrollAt>4000){
+    const top=b.scrollTop+(el.getBoundingClientRect().top-b.getBoundingClientRect().top)-b.clientHeight/2+el.offsetHeight/2;
+    b.scrollTo({top:Math.max(0,top),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
   }
 }
-function editTx(){
+setInterval(syncNow,300);
+// 使用者自己捲動講稿時，暫停自動捲動 4 秒
+["touchstart","wheel"].forEach(ev=>$("txbody").addEventListener(ev,()=>{userScrollAt=Date.now()},{passive:true}));
+
+function editTx(l){
   const b=$("txbody");
-  b.innerHTML='<div class="txedit"><textarea id="txta" placeholder="長按這裡，選「貼上」"></textarea>'
+  b.innerHTML='<div class="txedit"><p class="hint">貼上 '+LN[l]+' 講稿（保留每段開頭的時間，例如 00:13，字幕才能同步）</p><textarea id="txta" placeholder="長按這裡，選「貼上」"></textarea>'
     +'<div class="row"><button class="btn" id="txclip">從剪貼簿貼上</button><button class="btn" id="txcancel">取消</button><button class="btn pri" id="txsave">儲存</button></div></div>';
-  $("txta").value=getTx();
+  $("txta").value=getTxL(l);
   $("txclip").onclick=async()=>{
     try{const s=await navigator.clipboard.readText();if(s){$("txta").value=s;toast("已貼上，確認後按儲存")}else toast("剪貼簿是空的")}
     catch(e){toast("請長按文字框，選「貼上」");$("txta").focus()}
@@ -279,7 +394,11 @@ function editTx(){
   $("txsave").onclick=()=>{
     const v=$("txta").value.replace(/\r\n/g,"\n").trim();
     if(!v){toast("還沒有貼上內容");return}
-    if(setTx(v)){toast("已儲存 Unit "+(cur+1)+" "+langName()+"講稿");loadTx()}
+    if(setTxL(l,v)){
+      const P=parseTx(v);
+      toast("已儲存 Unit "+(cur+1)+" "+LN[l]+"講稿"+(P.timed?"（"+P.paras.length+" 段，可同步）":"（沒有時間標記）"));
+      loadTx();
+    }
   };
 }
 function openTx(l){txLang=l;loadTx();$("tx").classList.add("open")}
@@ -309,7 +428,9 @@ $("lzh").onclick=()=>setLang("zh");
 $("len").onclick=()=>setLang("en");
 $("tzh").onclick=()=>openTx("zh");
 $("ten").onclick=()=>openTx("en");
+$("tbi").onclick=()=>openTx("bi");
 $("txzh").onclick=()=>{txLang="zh";loadTx()};
+$("txbi").onclick=()=>{txLang="bi";loadTx()};
 $("txen").onclick=()=>{txLang="en";loadTx()};
 $("txclose").onclick=()=>$("tx").classList.remove("open");
 $("menu").onclick=()=>$("sheet").classList.add("open");
