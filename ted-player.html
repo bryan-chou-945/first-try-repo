@@ -84,7 +84,7 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 
 .sheet{position:fixed;inset:0;display:none;background:#000a;z-index:5}
 .sheet.open{display:flex;align-items:flex-end;justify-content:center}
-.list{width:100%;max-width:720px;max-height:78dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.list{display:flex;flex-direction:column;width:100%;max-width:720px;max-height:82dvh;overflow:hidden;background:var(--panel);border-radius:18px 18px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
 .list h2{font-size:16px;margin:8px 18px 6px;color:var(--mute);font-weight:500}
 .item{display:grid;grid-template-columns:36px 1fr;gap:10px;width:100%;text-align:left;padding:12px 18px;min-height:56px}
 .item .n{font:800 20px Inter;color:var(--mute)}
@@ -92,15 +92,49 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 .item .s{display:block;color:var(--mute);font-size:13px}
 .item[aria-current=true]{background:#2a1513}.item[aria-current=true] .n{color:var(--red)}
 @media(prefers-reduced-motion:no-preference){.list{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.4}}}
+[hidden]{display:none!important}
+#items{flex:1;min-height:0;overflow-y:auto}
+#ted{position:absolute;inset:0;z-index:1;background:#000}
+.ptabs{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 6px;scrollbar-width:none}
+.chip{flex:none;min-height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--line);color:var(--mute);font-size:14px;white-space:nowrap}
+.chip span{opacity:.7;margin-left:2px}
+.chip[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+.chip.add{color:var(--ink);border-style:dashed}
+.lhead{display:flex;align-items:center;gap:8px;padding:8px 18px 4px}
+.lhead h2{flex:1;margin:0;font-size:17px;color:var(--ink);font-weight:700}
+.lact{display:flex;gap:6px;align-items:center}
+.mini{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line);font-size:14px}
+.mini.pri{background:var(--red);border-color:var(--red);color:#fff}
+.muted{color:var(--mute);font-size:13px}
+.irow{display:flex;align-items:center}
+.irow .item{flex:1}
+.ibtn{display:flex;gap:4px;padding-right:12px}
+.ibtn button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);font-size:15px}
+.ibtn button:disabled{opacity:.3}
+.empty{color:var(--mute);text-align:center;padding:24px 18px;margin:0}
+.lfoot{padding:10px 16px 4px;border-top:1px solid var(--line);margin-top:6px}
+.btn.danger,.mini.danger,.ibtn button.danger{background:#7a1a12;border-color:#e62b1e;color:#fff;width:auto;padding:0 8px}
+.dlg{position:fixed;inset:0;z-index:8;display:none;background:#000b;align-items:flex-end;justify-content:center}
+.dlg.open{display:flex}
+.dlgbox{width:100%;max-width:720px;max-height:90dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.dlgbox h3{margin:0 0 12px;font-size:18px}
+.dlgbox h4{margin:16px 0 6px;font-size:15px}
+.dlgbox label{display:block;font-size:14px;color:var(--mute);margin-bottom:12px}
+.dlgbox input:not([type=checkbox]),.dlgbox textarea{display:block;width:100%;margin-top:6px;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit}
+.dlgbox textarea{resize:vertical;line-height:1.5}
+.dlgbox .chk{display:flex;gap:8px;align-items:center;color:var(--ink)}
+.dlgbox .chk input{width:20px;height:20px;accent-color:var(--red)}
+.dlgbox .row{margin-top:6px}
 </style>
 </head>
 <body>
 <div class="app">
   <section class="video" id="video">
     <div id="yt"></div>
+    <div id="ted" hidden></div>
     <div class="cover" id="cover">
       <button class="big" id="coverPlay" aria-label="播放"><svg viewBox="0 0 24 24" width="34" height="34" fill="#fff"><path d="M8 5v14l11-7z"/></svg></button>
-      <div class="tag"><b>TED</b><span id="coverTitle"></span></div>
+      <div class="tag"><b id="coverSrc">TED</b><span id="coverTitle"></span></div>
     </div>
   </section>
 
@@ -114,12 +148,12 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
       <h1 id="title"></h1>
       <p class="spk" id="spk"></p>
       <p class="sum" id="sum"></p>
-      <div class="links three">
+      <div class="links three" id="links">
         <button id="tzh">中文講稿</button>
         <button id="ten">English</button>
         <button id="tbi">中英對照</button>
       </div>
-      <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿第一次要從 TED 複製貼上，存好後就會直接顯示在這個區塊。</p>
+      <p class="note" id="note">字幕顯示在影片畫面上，按上方按鈕切換中文或英文。講稿第一次要從 TED 或 YouTube 複製貼上，存好後就會直接顯示並跟著影片捲動。</p>
     </div>
 
     <div class="tx" id="tx">
@@ -148,16 +182,19 @@ h1{font:700 22px/1.25 Inter,"Noto Sans TC",sans-serif;margin:2px 0 4px;text-wrap
 
 <div class="sheet" id="sheet">
   <div class="list" role="dialog" aria-label="播放清單">
-    <h2>演講影片清單（10 部）</h2>
+    <div class="ptabs" id="ptabs"></div>
+    <div class="lhead"><h2 id="lname"></h2><div class="lact" id="lact"></div></div>
     <div id="items"></div>
+    <div class="lfoot"><button class="btn" id="backup">備份／搬移</button></div>
   </div>
 </div>
+<div class="dlg" id="dlg"><div class="dlgbox" id="dlgbox" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
 {
-// [TED 網址代稱, YouTube 影片 ID, 題目, 講者, 中文簡介]
-const V=[
+// 內建清單：[TED 網址代稱, YouTube 影片 ID, 題目, 講者, 中文簡介]
+const BUILTIN=[
 ["matthew_o_reilly_am_i_dying_the_honest_answer","IaMnRrrQx48","“Am I Dying?” The Honest Answer","Matthew O'Reilly","急救員分享陪伴臨終病人時選擇說實話的經驗，以及人在最後時刻最常想要的是什麼。"],
 ["chris_sheldrick_a_precise_three_word_address_for_every_place_on_earth","a4ZBzM3L6ws","A Precise, Three-Word Address for Every Place on Earth","Chris Sheldrick","把地球切成 3 公尺見方的格子，每格用三個英文字命名，解決「地址不精確」的問題。"],
 ["faith_jegede_what_i_ve_learned_from_my_autistic_brothers","LZAi7DlVN2g","What I've Learned from My Autistic Brothers","Faith Jegede Cole","從兩個自閉症弟弟身上，她學到不必追求「正常」，而是活出自己的不凡。"],
@@ -170,32 +207,80 @@ const V=[
 ["lies_damned_lies_and_statistics_about_tedtalks","1Totz8aa2Gg","Lies, Damned Lies and Statistics (About TED Talks)","Sebastian Wernicke","用統計數據半開玩笑地分析 TED 演講，找出「最受歡迎演講」的公式。"]
 ];
 const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let cur=0,lang="zh",txLang="zh",player=null,apiReady=false,pending=false,mode="yt",tedLoaded=false,toastT;
-try{const s=JSON.parse(localStorage.getItem("tedp2")||"{}");if(s.i>=0&&s.i<10)cur=s.i;if(s.l==="en")lang="en"}catch(e){}
-const save=()=>{try{localStorage.setItem("tedp2",JSON.stringify({i:cur,l:lang}))}catch(e){}};
-const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600)};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let toastT;
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2800)};
+const LS={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,v);return true}catch(e){toast("無法儲存（瀏覽器空間不足或被停用）");return false}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}},
+  keys(){try{return Object.keys(localStorage)}catch(e){return []}}
+};
+const uid=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- 播放清單資料 ---------- */
+// 每部影片：{k: 講稿與校準的存檔代號, yt: YouTube ID, ted: TED 網址代稱, title, spk, sum, auto: 標題待自動抓取}
+const builtin={id:"builtin",name:"演講影片清單",fixed:true,items:BUILTIN.map((x,i)=>({k:String(i),ted:x[0],yt:x[1],title:x[2],spk:x[3],sum:x[4]}))};
+let lists=[];
+try{const a=JSON.parse(LS.get("tedlists","[]"));if(Array.isArray(a))lists=a.filter(l=>l&&l.id&&Array.isArray(l.items))}catch(e){}
+const saveLists=()=>LS.set("tedlists",JSON.stringify(lists));
+const allLists=()=>[builtin,...lists];
+const getList=id=>allLists().find(l=>l.id===id);
+
+let pid="builtin",cur=0,lang="zh",txLang="zh",player=null,apiReady=false,pending=false,mode="yt",tedLoaded=false;
+try{const s=JSON.parse(LS.get("tedp2","{}"));if(s.p&&getList(s.p))pid=s.p;if(s.i>=0)cur=s.i;if(s.l==="en")lang="en"}catch(e){}
+const list=()=>getList(pid)||builtin;
+if(cur>=list().items.length)cur=0;
+const it=()=>list().items[cur];
+const save=()=>LS.set("tedp2",JSON.stringify({p:pid,i:cur,l:lang}));
+const isTed=()=>mode==="ted"||tedLoaded||!(it()&&it().yt);
+
+/* ---------- 網址解析 ---------- */
+function parseUrl(raw){
+  let s=String(raw).trim();if(!s)return null;
+  if(!/^https?:\/\//i.test(s))s="https://"+s;
+  let u;try{u=new URL(s)}catch(e){return null}
+  const h=u.hostname.replace(/^(www|m|music)\./,"");
+  const idOk=x=>x&&/^[\w-]{11}$/.test(x)?x:null;
+  if(h==="youtu.be")return {yt:idOk(u.pathname.slice(1).split("/")[0]),list:u.searchParams.get("list")};
+  if(h==="youtube.com"||h==="youtube-nocookie.com"){
+    let id=u.searchParams.get("v");
+    const m=u.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/);if(m)id=m[1];
+    const r={yt:idOk(id),list:u.searchParams.get("list")};
+    return r.yt||r.list?r:null;
+  }
+  if(h==="ted.com"||h==="embed.ted.com"){
+    const m=u.pathname.match(/\/talks\/(?:lang\/[\w-]+\/)?([\w]+)/);
+    return m?{ted:m[1].replace(/\.html$/,"")}:null;
+  }
+  return null;
+}
+const slugTitle=s=>{const t=s.replace(/_/g," ");return t.charAt(0).toUpperCase()+t.slice(1)};
 
 /* ---------- YouTube 播放器 ---------- */
 const ytLang=()=>lang==="zh"?"zh-Hant":"en";
 function newPlayer(autoplay){
   player=new YT.Player("yt",{
-    videoId:V[cur][1],
+    videoId:it().yt,
     playerVars:{playsinline:1,rel:0,modestbranding:1,cc_load_policy:1,cc_lang_pref:ytLang(),hl:lang==="zh"?"zh-TW":"en",autoplay:autoplay?1:0},
     events:{
       onReady:()=>{if(autoplay)player.playVideo()},
-      onStateChange:e=>{if(e.data===YT.PlayerState.PLAYING)applyCaptions()},
+      onStateChange:e=>{if(e.data===1){applyCaptions();grabTitle()}},
       onApiChange:applyCaptions,
-      onError:e=>fallbackTED(e.data)
+      onError:e=>ytError(e.data)
     }
   });
 }
-window.onYouTubeIframeAPIReady=()=>{apiReady=true;if(pending){pending=false;startYT(true)}};
+window.onYouTubeIframeAPIReady=()=>{apiReady=true;if(pending){pending=false;if(it()&&it().yt)startYT(true)}};
 function startYT(autoplay){
-  $("cover").hidden=true;
+  clearTED();$("cover").hidden=true;
   if(!apiReady){pending=true;return}
-  if(player&&player.loadVideoById){autoplay?player.loadVideoById(V[cur][1]):player.cueVideoById(V[cur][1])}
+  if(player&&player.loadVideoById){autoplay?player.loadVideoById(it().yt):player.cueVideoById(it().yt)}
   else newPlayer(autoplay);
+}
+function ytError(code){
+  if(it()&&it().ted){toast("YouTube 無法播放這部（代碼 "+code+"），改用 TED 播放器");loadTED()}
+  else toast("YouTube 無法播放這部影片（代碼 "+code+"）");
 }
 function applyCaptions(){
   if(!player||!player.getOption)return;
@@ -210,58 +295,61 @@ function applyCaptions(){
     else toast(lang==="zh"?"這部影片在 YouTube 上沒有中文字幕":"這部影片在 YouTube 上沒有英文字幕");
   }catch(e){}
 }
+// 用網址加進來的影片，第一次播放時自動抓標題與頻道名稱
+function grabTitle(){
+  const v=it();if(!v||!v.auto||!player||!player.getVideoData)return;
+  try{const d=player.getVideoData();if(d&&d.video_id===v.yt&&d.title){v.title=d.title;if(d.author&&!v.spk)v.spk=d.author;delete v.auto;saveLists();renderInfo();renderSheet()}}catch(e){}
+}
 
-/* ---------- 備用：TED 官方播放器 ---------- */
-function fallbackTED(code){
-  mode="ted";
-  try{player&&player.destroy()}catch(e){}
-  player=null;
-  $("video").querySelector("#yt")?.remove();
-  const d=document.createElement("div");d.id="yt";$("video").prepend(d);
-  toast("YouTube 無法播放（代碼 "+code+"），已改用 TED 播放器");
-  $("note").textContent="目前使用 TED 播放器：暫停請點影片上的按鈕；字幕語言可用影片右下角的字幕圖示切換。";
-  loadTED();
-}
+/* ---------- TED 官方播放器 ---------- */
 function loadTED(){
-  const box=$("yt");box.innerHTML="";
+  const v=it();if(!v)return;
+  if(!v.ted){toast(mode==="ted"?"這部只能用 YouTube 播放，請從網站版開啟":"這部影片沒有 TED 網址");return}
+  try{player&&player.pauseVideo&&player.pauseVideo()}catch(e){}
+  const box=$("ted");box.innerHTML="";
   const f=document.createElement("iframe");
-  f.src="https://embed.ted.com/talks/"+V[cur][0]+"?subtitle="+(lang==="zh"?"zh-tw":"en")+"&language="+(lang==="zh"?"zh-tw":"en");
-  f.allow="autoplay; fullscreen; encrypted-media";f.allowFullscreen=true;f.title=V[cur][2];
-  box.appendChild(f);$("cover").hidden=true;tedLoaded=true;
+  f.src="https://embed.ted.com/talks/"+encodeURIComponent(v.ted)+"?subtitle="+(lang==="zh"?"zh-tw":"en")+"&language="+(lang==="zh"?"zh-tw":"en");
+  f.allow="autoplay; fullscreen; encrypted-media";f.allowFullscreen=true;f.title=v.title||"TED";
+  box.appendChild(f);box.hidden=false;$("cover").hidden=true;tedLoaded=true;
 }
+function clearTED(){$("ted").innerHTML="";$("ted").hidden=true;tedLoaded=false}
 
 /* ---------- 畫面 ---------- */
-function render(){
-  const v=V[cur];
-  $("unit").textContent="Unit "+(cur+1);
-  $("title").textContent=v[2];
-  $("spk").textContent=v[3];
-  $("sum").textContent=v[4];
-  $("coverTitle").textContent="Unit "+(cur+1)+" · "+v[3];
+const label=()=>{const L=list();return L.fixed?"Unit "+(cur+1):L.name+" · 第 "+(cur+1)+" 部"};
+function renderInfo(){
+  const v=it(),L=list();
+  $("unit").textContent=v?label():L.name;
+  $("title").textContent=v?(v.title||"影片 "+(cur+1)):"這個清單還沒有影片";
+  $("spk").textContent=v?(v.spk||""):"按下方的清單鈕，再按「＋ 加影片」貼上網址。";
+  $("sum").textContent=v&&v.sum||"";$("sum").hidden=!(v&&v.sum);
+  $("coverTitle").textContent=v?(L.fixed?"Unit "+(cur+1):"#"+(cur+1))+" · "+(v.spk||v.title||""):L.name;
+  $("coverSrc").textContent=v&&!v.yt?"TED":(L.fixed?"TED":"▶");
   $("lzh").setAttribute("aria-pressed",lang==="zh");
   $("len").setAttribute("aria-pressed",lang==="en");
-  $("items").innerHTML=V.map((x,i)=>'<button class="item" data-i="'+i+'" aria-current="'+(i===cur)+'"><span class="n">'+(i+1)+'</span><span class="t">'+esc(x[2])+'<span class="s">'+esc(x[3])+'</span></span></button>').join("");
-  if($("tx").classList.contains("open"))loadTx();
+  $("links").hidden=!v;
   save();
 }
-function started(){return mode==="yt"?!!player:tedLoaded}
+function render(){renderInfo();renderSheet();if($("tx").classList.contains("open")){if(it())loadTx();else $("tx").classList.remove("open")}}
+function stopAll(){try{player&&player.pauseVideo&&player.pauseVideo()}catch(e){}clearTED();$("cover").hidden=false}
+function playCur(){const v=it();if(!v)return;if(mode==="ted"||!v.yt)loadTED();else startYT(true)}
 function go(i){
-  const wasOn=started();cur=(i+10)%10;render();
-  if(!wasOn){$("cover").hidden=false;return}
-  if(mode==="yt")startYT(true);else loadTED();
+  const n=list().items.length;if(!n)return;
+  const wasOn=$("cover").hidden;cur=((i%n)+n)%n;render();
+  if(wasOn)playCur();else stopAll();
 }
 function setLang(l){
-  lang=l;render();
-  if(mode==="yt")applyCaptions();else if(tedLoaded)loadTED();
+  lang=l;renderInfo();
+  if(tedLoaded)loadTED();else if(!isTed())applyCaptions();
 }
 
 /* ---------- 講稿面板 ---------- */
 const LN={zh:"中文",en:"英文"};
-const txUrlL=l=>"https://www.ted.com/talks/"+V[cur][0]+"/transcript?language="+(l==="zh"?"zh-tw":"en");
-const txKeyL=l=>"tedtx:"+cur+":"+l;
+const txUrlL=l=>{const v=it();return v.ted?"https://www.ted.com/talks/"+v.ted+"/transcript?language="+(l==="zh"?"zh-tw":"en"):"https://www.youtube.com/watch?v="+v.yt};
+const srcN=()=>it().ted?"TED":"YouTube";
+const txKeyL=l=>"tedtx:"+it().k+":"+l;
 const getTxL=l=>{try{return localStorage.getItem(txKeyL(l))||""}catch(e){return ""}};
 const setTxL=(l,v)=>{try{v?localStorage.setItem(txKeyL(l),v):localStorage.removeItem(txKeyL(l));return true}catch(e){toast("無法儲存（瀏覽器空間不足或被停用）");return false}};
-const offKey=()=>"tedoff:"+cur;
+const offKey=()=>"tedoff:"+it().k;
 const getOff=()=>{try{return +localStorage.getItem(offKey())||0}catch(e){return 0}};
 const setOff=v=>{try{localStorage.setItem(offKey(),String(v))}catch(e){}};
 
@@ -298,7 +386,7 @@ function loadTx(){
     if(!zh||!en){
       const miss=[!en&&"en",!zh&&"zh"].filter(Boolean);
       b.innerHTML='<div class="txempty"><p>中英對照需要中文和英文兩份講稿，還缺：'+miss.map(l=>LN[l]).join("、")+'。</p>'
-        +miss.map(l=>'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(l))+'">到 TED 看'+LN[l]+'講稿 ↗</a><button class="btn pri" data-paste="'+l+'">貼上'+LN[l]+'講稿</button>').join("")+'</div>';
+        +miss.map(l=>'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(l))+'">到 '+srcN()+' 看'+LN[l]+'講稿 ↗</a><button class="btn pri" data-paste="'+l+'">貼上'+LN[l]+'講稿</button>').join("")+'</div>';
       b.querySelectorAll("[data-paste]").forEach(x=>x.onclick=()=>editTx(x.dataset.paste));
       return;
     }
@@ -321,8 +409,8 @@ function loadTx(){
   }else{
     const t=getTxL(txLang);
     if(!t){
-      b.innerHTML='<div class="txempty"><p>這部影片還沒有存'+LN[txLang]+'講稿。<br>先到 TED 把講稿全文複製下來，再回來按「貼上講稿」。</p>'
-        +'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(txLang))+'">① 到 TED 看'+LN[txLang]+'講稿 ↗</a>'
+      b.innerHTML='<div class="txempty"><p>這部影片還沒有存'+LN[txLang]+'講稿。<br>先到 '+srcN()+' 把講稿全文複製下來（含每段的時間），再回來按「貼上講稿」。'+(it().ted?'':'<br>YouTube：在影片說明欄按「顯示轉錄稿」。')+'</p>'
+        +'<a class="btn" target="_blank" rel="noopener" href="'+esc(txUrlL(txLang))+'">① 到 '+srcN()+' 看'+LN[txLang]+'講稿 ↗</a>'
         +'<button class="btn pri" id="txpaste">② 貼上講稿</button></div>';
       $("txpaste").onclick=()=>editTx(txLang);
       return;
@@ -371,21 +459,21 @@ function sentHTML(text,l){
   return parts.map(x=>{const f=acc/tot;acc+=x.length;return '<span class="s" data-f="'+f.toFixed(4)+'">'+esc(x)+'</span>'}).join("");
 }
 function calibrate(i){
-  if(mode!=="yt"||!player||!player.getCurrentTime){toast("要用 YouTube 播放器才能校準");return}
+  if(isTed()||!player||!player.getCurrentTime){toast("要用 YouTube 播放器才能校準");return}
   const v=Math.round((rows[i].t-player.getCurrentTime())*10)/10;
   setOff(v);$("offv").textContent=offTxt(v);
   calMode=false;$("cal").classList.remove("act");$("calhint").hidden=true;
   lastIdx=-1;lastSent="";toast("已校準：字幕時間 "+offTxt(v));
 }
 function seekRow(i){
-  if(mode!=="yt"||!player||!player.seekTo){toast("TED 播放器無法從講稿跳轉");return}
+  if(isTed()||!player||!player.seekTo){toast("TED 播放器無法從講稿跳轉");return}
   const r=rows[i];let t;
   if(timedMode)t=r.t-getOff();
   else{const d=player.getDuration&&player.getDuration();if(!d){toast("影片開始播放後才能跳轉");return}t=r.f*d}
   player.seekTo(Math.max(0,t),true);player.playVideo();userScrollAt=0;lastIdx=-1;lastSent="";
 }
 function syncNow(){
-  if(!rows.length||!$("tx").classList.contains("open")||mode!=="yt"||!player||!player.getCurrentTime)return;
+  if(!rows.length||!$("tx").classList.contains("open")||isTed()||!player||!player.getCurrentTime)return;
   const d=player.getDuration?player.getDuration():0;
   let now=player.getCurrentTime(),i=-1,pos,start,end;
   if(timedMode){
@@ -442,28 +530,232 @@ function editTx(l){
     if(!v){toast("還沒有貼上內容");return}
     if(setTxL(l,v)){
       const P=parseTx(v);
-      toast("已儲存 Unit "+(cur+1)+" "+LN[l]+"講稿"+(P.timed?"（"+P.paras.length+" 段，可同步）":"（沒有時間標記）"));
+      toast("已儲存 "+label()+" "+LN[l]+"講稿"+(P.timed?"（"+P.paras.length+" 段，可同步）":"（沒有時間標記）"));
       loadTx();
     }
   };
 }
-function openTx(l){txLang=l;loadTx();$("tx").classList.add("open")}
+function openTx(l){if(!it())return;txLang=l;loadTx();$("tx").classList.add("open")}
 
 /* ---------- 控制鍵 ---------- */
 function play(){
-  if(mode==="ted"){if(!tedLoaded)loadTED();else toast("請點影片上的播放鍵");return}
-  if(player&&player.playVideo){player.playVideo();$("cover").hidden=true}else startYT(true);
+  const v=it();if(!v){openSheet();return}
+  if(isTed()){if(!tedLoaded)loadTED();else toast("請點影片上的播放鍵");return}
+  $("cover").hidden=true;
+  let same=false;try{same=player&&player.getVideoData&&player.getVideoData().video_id===v.yt}catch(e){}
+  if(same)player.playVideo();else startYT(true);
 }
 function pause(){
-  if(mode==="ted"){toast("TED 播放器請點影片上的暫停鍵");return}
-  if(player&&player.pauseVideo)player.pauseVideo();
+  if(tedLoaded||(it()&&!it().yt)){toast("TED 播放器請點影片上的暫停鍵");return}
+  try{player&&player.pauseVideo&&player.pauseVideo()}catch(e){}
 }
 function stop(){
-  if(mode==="ted"){$("yt").innerHTML="";tedLoaded=false;$("cover").hidden=false;return}
-  if(player&&player.stopVideo){player.pauseVideo();player.seekTo(0,true);player.stopVideo()}
+  if(tedLoaded){clearTED();$("cover").hidden=false;return}
+  try{if(player&&player.stopVideo){player.pauseVideo();player.seekTo(0,true);player.stopVideo()}}catch(e){}
   $("cover").hidden=false;
 }
 
+/* ---------- 對話框 ---------- */
+function dlg(html){$("dlgbox").innerHTML=html;$("dlg").classList.add("open");const f=$("dlgbox").querySelector("input,textarea");if(f&&!f.readOnly)setTimeout(()=>f.focus(),50)}
+const closeDlg=()=>$("dlg").classList.remove("open");
+$("dlg").onclick=e=>{if(e.target.id==="dlg"||e.target.closest("[data-close]"))closeDlg()};
+async function pasteInto(id){
+  try{const s=await navigator.clipboard.readText();if(s){$(id).value=($(id).value?$(id).value+"\n":"")+s;toast("已貼上")}else toast("剪貼簿是空的")}
+  catch(e){toast("請長按文字框，選「貼上」");$(id).focus()}
+}
+// 需要按兩次才會執行的按鈕（刪除、覆蓋）
+function armed(btn,label,fn){
+  btn.onclick=()=>{if(btn.dataset.arm){fn()}else{btn.dataset.arm=1;btn.textContent=label;btn.classList.add("danger")}};
+}
+
+/* ---------- 播放清單選單 ---------- */
+let viewPid=pid,editing=false;
+function openSheet(){viewPid=pid;editing=false;renderSheet();$("sheet").classList.add("open")}
+const closeSheet=()=>$("sheet").classList.remove("open");
+function renderSheet(){
+  const L=getList(viewPid)||builtin;viewPid=L.id;
+  $("ptabs").innerHTML=allLists().map(l=>'<button class="chip" data-p="'+esc(l.id)+'" aria-pressed="'+(l.id===viewPid)+'">'+esc(l.name)+' <span>'+l.items.length+'</span></button>').join("")
+    +'<button class="chip add" id="newlist">＋ 新清單</button>';
+  $("lname").textContent=L.name;
+  $("lact").innerHTML=L.fixed?'<span class="muted">內建清單</span>'
+    :(editing?'<button class="mini" id="rename">改名</button><button class="mini" id="dellist">刪除清單</button><button class="mini pri" id="done">完成</button>'
+             :'<button class="mini" id="edit">編輯</button><button class="mini pri" id="addv">＋ 加影片</button>');
+  const playing=pid===L.id?cur:-1;
+  $("items").innerHTML=L.items.length?L.items.map((x,i)=>
+    '<div class="irow'+(editing?" ed":"")+'">'
+    +'<button class="item" data-i="'+i+'" aria-current="'+(i===playing)+'"><span class="n">'+(i+1)+'</span><span class="t">'+esc(x.title||"影片 "+(i+1))
+    +'<span class="s">'+esc((L.fixed?[x.spk]:[x.spk,x.yt?"YouTube":"",x.ted?"TED":""]).filter(Boolean).join(" · "))+(x.auto?" · 播放後顯示標題":"")+'</span></span></button>'
+    +(editing?'<div class="ibtn"><button data-up="'+i+'" aria-label="上移"'+(i?'':' disabled')+'>↑</button><button data-dn="'+i+'" aria-label="下移"'+(i<L.items.length-1?'':' disabled')+'>↓</button><button data-ed="'+i+'" aria-label="編輯">✎</button><button data-rm="'+i+'" aria-label="刪除">✕</button></div>':'')
+    +'</div>').join("")
+    :'<p class="empty">這個清單還沒有影片。<br>按右上角「＋ 加影片」，貼上 YouTube 或 TED 網址。</p>';
+  bindSheet(L);
+}
+function bindSheet(L){
+  $("ptabs").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{viewPid=b.dataset.p;editing=false;renderSheet()});
+  $("newlist").onclick=newListDlg;
+  const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};
+  on("edit",()=>{editing=true;renderSheet()});
+  on("done",()=>{editing=false;renderSheet()});
+  on("addv",()=>addDlg(L.id));
+  on("rename",()=>renameDlg(L));
+  on("dellist",()=>delListDlg(L));
+  $("items").querySelectorAll(".item").forEach(b=>b.onclick=()=>{
+    if(editing)return;
+    pid=L.id;cur=+b.dataset.i;closeSheet();render();playCur();
+  });
+  const keep=()=>pid===L.id&&it()?it().k:null;
+  const restore=k=>{if(k!=null){const i=list().items.findIndex(x=>x.k===k);if(i>=0)cur=i}};
+  $("items").querySelectorAll("[data-up],[data-dn]").forEach(b=>b.onclick=()=>{
+    const i=+(b.dataset.up??b.dataset.dn),j=b.dataset.up!=null?i-1:i+1,k=keep();
+    [L.items[i],L.items[j]]=[L.items[j],L.items[i]];saveLists();restore(k);renderInfo();renderSheet();
+  });
+  $("items").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>editItemDlg(L,+b.dataset.ed));
+  $("items").querySelectorAll("[data-rm]").forEach(b=>armed(b,"確定?",()=>{
+    const i=+b.dataset.rm,x=L.items[i],k=keep();
+    L.items.splice(i,1);dropData(x.k);saveLists();
+    if(pid===L.id){if(k===x.k){cur=Math.min(i,L.items.length-1);if(cur<0)cur=0;stopAll()}else restore(k)}
+    render();toast("已刪除");
+  }));
+}
+const dropData=k=>{["zh","en"].forEach(l=>LS.del("tedtx:"+k+":"+l));LS.del("tedoff:"+k)};
+
+function newListDlg(){
+  dlg('<h3>新增播放清單</h3><label>清單名稱<input id="nl" maxlength="40" placeholder="例如：第二冊"></label>'
+    +'<div class="row"><button class="btn" data-close>取消</button><button class="btn pri" id="nlok">建立並加影片</button></div>');
+  $("nlok").onclick=()=>{
+    const name=$("nl").value.trim();if(!name){toast("請輸入名稱");return}
+    const L={id:uid(),name,items:[]};lists.push(L);saveLists();viewPid=L.id;editing=false;renderSheet();addDlg(L.id);
+  };
+}
+function renameDlg(L){
+  dlg('<h3>清單改名</h3><label>清單名稱<input id="rn" maxlength="40"></label><div class="row"><button class="btn" data-close>取消</button><button class="btn pri" id="rnok">儲存</button></div>');
+  $("rn").value=L.name;
+  $("rnok").onclick=()=>{const n=$("rn").value.trim();if(!n)return;L.name=n;saveLists();closeDlg();render()};
+}
+function delListDlg(L){
+  dlg('<h3>刪除「'+esc(L.name)+'」？</h3><p class="muted">清單裡 '+L.items.length+' 部影片，以及它們的講稿和校準值都會一起刪除，無法復原。</p>'
+    +'<div class="row"><button class="btn" data-close>取消</button><button class="btn" id="dlok">刪除清單</button></div>');
+  armed($("dlok"),"再按一次確認刪除",()=>{
+    L.items.forEach(x=>dropData(x.k));lists=lists.filter(x=>x.id!==L.id);saveLists();
+    if(pid===L.id){pid="builtin";cur=0;stopAll()}
+    viewPid="builtin";editing=false;closeDlg();render();toast("已刪除清單");
+  });
+}
+
+/* ---------- 加影片 ---------- */
+function addDlg(listId){
+  dlg('<h3>加影片到「'+esc(getList(listId).name)+'」</h3>'
+    +'<label>貼上網址（一行一個，可一次貼很多個）<textarea id="au" rows="5" placeholder="https://www.youtube.com/watch?v=…&#10;https://youtu.be/…&#10;https://www.ted.com/talks/…&#10;https://www.youtube.com/playlist?list=…"></textarea></label>'
+    +'<label>標題（選填，只加一部時使用；不填會自動抓）<input id="at" maxlength="120"></label>'
+    +'<label class="chk"><input type="checkbox" id="apl" checked> 網址含播放清單（list=）時，匯入整個清單</label>'
+    +'<div class="row"><button class="btn" id="aclip">從剪貼簿貼上</button><button class="btn" data-close>取消</button><button class="btn pri" id="aok">加入</button></div>');
+  $("aclip").onclick=()=>pasteInto("au");
+  $("aok").onclick=async()=>{
+    const L=getList(listId);if(!L)return;
+    const lines=$("au").value.split(/[\s,]+/).filter(Boolean);
+    if(!lines.length){toast("請先貼上網址");return}
+    const title=$("at").value.trim(),importAll=$("apl").checked;
+    const have=new Set(L.items.map(x=>x.yt||x.ted));
+    let added=0,dup=0,bad=0;const pls=[];
+    const push=o=>{const key=o.yt||o.ted;if(have.has(key)){dup++;return}have.add(key);L.items.push(o);added++};
+    for(const s of lines){
+      const p=parseUrl(s);if(!p){bad++;continue}
+      if(p.list&&(importAll||!p.yt)){pls.push(p.list);continue}
+      if(p.yt)push({k:uid(),yt:p.yt,title:"",spk:"",auto:true});
+      else if(p.ted)push({k:uid(),ted:p.ted,title:slugTitle(p.ted),spk:""});
+      else bad++;
+    }
+    if(title&&added===1&&!pls.length){const x=L.items[L.items.length-1];x.title=title;delete x.auto}
+    if(pls.length){
+      $("aok").disabled=true;$("aok").textContent="讀取播放清單中…";
+      for(const id of pls){
+        try{const ids=await readPlaylist(id);ids.forEach(v=>push({k:uid(),yt:v,title:"",spk:"",auto:true}))}
+        catch(e){toast(String(e));bad++}
+      }
+    }
+    saveLists();closeDlg();viewPid=L.id;renderSheet();
+    const startEmpty=pid===L.id&&!$("cover").hidden;
+    if(pid===L.id&&startEmpty)renderInfo();
+    toast("已加入 "+added+" 部"+(dup?"，"+dup+" 部已在清單裡":"")+(bad?"，"+bad+" 個網址無法辨識":""));
+    if(pid===L.id)renderInfo();
+  };
+}
+// 用一個看不見的 YouTube 播放器讀出播放清單裡的影片 ID
+function readPlaylist(id){
+  return new Promise((res,rej)=>{
+    if(!apiReady){rej("要從網站版開啟，才能匯入 YouTube 播放清單");return}
+    const host=document.createElement("div");host.style.cssText="position:fixed;left:-9999px;top:0;width:320px;height:180px";
+    const d=document.createElement("div");host.appendChild(d);document.body.appendChild(host);
+    let done=false,tries=0,t,p;
+    const finish=(ok,v)=>{if(done)return;done=true;clearInterval(t);try{p.destroy()}catch(e){}host.remove();ok?res(v):rej(v)};
+    p=new YT.Player(d,{width:320,height:180,playerVars:{listType:"playlist",list:id,autoplay:0},events:{
+      onReady:()=>{
+        try{p.cuePlaylist({listType:"playlist",list:id})}catch(e){}
+        t=setInterval(()=>{tries++;let ids=null;try{ids=p.getPlaylist()}catch(e){}
+          if(ids&&ids.length)finish(true,ids);else if(tries>48)finish(false,"讀不到播放清單內容（可能是私人清單）")},250);
+      },
+      onError:e=>finish(false,"播放清單無法讀取（代碼 "+e.data+"）")
+    }});
+  });
+}
+function editItemDlg(L,i){
+  const x=L.items[i];
+  dlg('<h3>編輯影片</h3>'
+    +'<label>標題<input id="et" maxlength="160"></label>'
+    +'<label>講者／頻道<input id="es" maxlength="80"></label>'
+    +'<label>YouTube 網址<input id="ey" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>'
+    +'<label>TED 網址<input id="ed" inputmode="url" placeholder="https://www.ted.com/talks/…"></label>'
+    +'<p class="muted">同一部 TED 演講可以兩個都填：有 YouTube 網址時用 YouTube 播放，所有按鈕和講稿同步都能用。</p>'
+    +'<div class="row"><button class="btn" data-close>取消</button><button class="btn pri" id="eok">儲存</button></div>');
+  $("et").value=x.title||"";$("es").value=x.spk||"";
+  $("ey").value=x.yt?"https://www.youtube.com/watch?v="+x.yt:"";
+  $("ed").value=x.ted?"https://www.ted.com/talks/"+x.ted:"";
+  $("eok").onclick=()=>{
+    const y=$("ey").value.trim(),t=$("ed").value.trim();
+    const py=y?parseUrl(y):null,pt=t?parseUrl(t):null;
+    if(y&&!(py&&py.yt)){toast("YouTube 網址看不懂");return}
+    if(t&&!(pt&&pt.ted)){toast("TED 網址看不懂");return}
+    if(!py&&!pt){toast("至少要有一個網址");return}
+    const changedYt=(py?py.yt:undefined)!==x.yt;
+    x.yt=py?py.yt:undefined;x.ted=pt?pt.ted:undefined;
+    x.title=$("et").value.trim();x.spk=$("es").value.trim();
+    if(x.title)delete x.auto;else if(x.yt)x.auto=true;
+    saveLists();closeDlg();
+    if(pid===L.id&&cur===i&&changedYt)stopAll();
+    render();toast("已儲存");
+  };
+}
+
+/* ---------- 備份／搬移 ---------- */
+function backupDlg(){
+  const data={};LS.keys().filter(k=>/^ted(tx|off):/.test(k)).forEach(k=>data[k]=LS.get(k,""));
+  const out=JSON.stringify({app:"ted-player",v:1,lists,data});
+  const nTx=Object.keys(data).filter(k=>k.startsWith("tedtx:")).length;
+  dlg('<h3>備份／搬移</h3>'
+    +'<p class="muted">清單和講稿只存在這個瀏覽器裡。要搬到另一台裝置：在這裡按「複製備份」，到另一台裝置打開播放器，貼到下方「匯入」再按匯入。</p>'
+    +'<h4>匯出（'+lists.length+' 個自訂清單、'+nTx+' 份講稿，約 '+Math.ceil(out.length/1024)+' KB）</h4>'
+    +'<textarea id="bo" rows="3" readonly></textarea>'
+    +'<div class="row"><button class="btn pri" id="bcopy">複製備份</button></div>'
+    +'<h4>匯入</h4><textarea id="bi" rows="3" placeholder="貼上從另一台裝置複製來的備份"></textarea>'
+    +'<p class="muted">匯入會加入備份裡的清單；同一份清單、講稿或校準值會被備份的版本覆蓋。</p>'
+    +'<div class="row"><button class="btn" id="bclip">從剪貼簿貼上</button><button class="btn" data-close>關閉</button><button class="btn pri" id="bin">匯入</button></div>');
+  $("bo").value=out;
+  $("bcopy").onclick=async()=>{
+    try{await navigator.clipboard.writeText(out);toast("已複製備份，可以貼到別的裝置")}
+    catch(e){$("bo").focus();$("bo").select();toast("請長按上方文字框，全選後複製")}
+  };
+  $("bclip").onclick=()=>pasteInto("bi");
+  armed($("bin"),"再按一次確認匯入",()=>{
+    let o;try{o=JSON.parse($("bi").value.trim())}catch(e){toast("備份內容看不懂，請確認有完整複製");$("bin").removeAttribute("data-arm");$("bin").textContent="匯入";$("bin").classList.remove("danger");return}
+    if(!o||o.app!=="ted-player"||!Array.isArray(o.lists)){toast("這不是播放器的備份");return}
+    let nl=0,nd=0;
+    o.lists.forEach(l=>{if(!l||!l.id||!Array.isArray(l.items))return;const i=lists.findIndex(x=>x.id===l.id);if(i>=0)lists[i]=l;else lists.push(l);nl++});
+    Object.entries(o.data||{}).forEach(([k,v])=>{if(/^ted(tx|off):/.test(k)&&typeof v==="string"){LS.set(k,v);nd++}});
+    saveLists();closeDlg();render();toast("已匯入 "+nl+" 個清單、"+nd+" 筆講稿與校準");
+  });
+}
+
+/* ---------- 綁定按鈕 ---------- */
 $("coverPlay").onclick=play;
 $("play").onclick=play;
 $("pause").onclick=pause;
@@ -479,14 +771,15 @@ $("txzh").onclick=()=>{txLang="zh";loadTx()};
 $("txbi").onclick=()=>{txLang="bi";loadTx()};
 $("txen").onclick=()=>{txLang="en";loadTx()};
 $("txclose").onclick=()=>$("tx").classList.remove("open");
-$("menu").onclick=()=>$("sheet").classList.add("open");
-$("sheet").onclick=e=>{const b=e.target.closest(".item");if(b){$("sheet").classList.remove("open");const was=started();cur=+b.dataset.i;render();if(mode==="yt")startYT(true);else loadTED();void was}else if(e.target.id==="sheet")$("sheet").classList.remove("open")};
-document.addEventListener("keydown",e=>{if(e.key==="Escape")$("sheet").classList.remove("open")});
+$("menu").onclick=openSheet;
+$("backup").onclick=backupDlg;
+$("sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("dlg").classList.contains("open"))closeDlg();else closeSheet()}});
 render();
 
 if(!/^https?:$/.test(location.protocol)){
-  // 從手機本機檔案開啟時 YouTube 會擋（錯誤 153），直接改用 TED 播放器
-  mode="ted";$("note").textContent="目前從本機檔案開啟，使用 TED 播放器：暫停請點影片上的按鈕；字幕語言可用影片右下角的字幕圖示切換。";
+  // 從手機本機檔案開啟時 YouTube 會擋（錯誤 153），改用 TED 播放器
+  mode="ted";$("note").textContent="目前從本機檔案開啟，只能用 TED 播放器：暫停請點影片上的按鈕；字幕語言用影片右下角的字幕圖示切換。";
 }else{
   const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";
   s.onerror=()=>{mode="ted";$("note").textContent="無法連線 YouTube，已改用 TED 播放器。"};
